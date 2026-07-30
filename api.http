@@ -1,0 +1,91 @@
+@baseUrl = http://localhost:3333
+@token = {{login.response.body.access_token}}
+
+### Login Admin
+# @name login
+POST {{baseUrl}}/sessions
+Content-Type: application/json
+
+{
+  "cpf": "00000000000",
+  "password": "123456"
+}
+
+### Criar entregador
+POST {{baseUrl}}/deliverymen
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Carlos Entregador",
+  "cpf": "22222222222",
+  "password": "123456"
+}
+
+### Criar destinatário
+POST {{baseUrl}}/recipients
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Ana Destinatária",
+  "street": "Rua Augusta",
+  "number": "500",
+  "neighborhood": "Consolação",
+  "city": "São Paulo",
+  "state": "SP",
+  "zipCode": "01305-000",
+  "latitude": -23.5505,
+  "longitude": -46.6333
+}
+
+### Criar encomenda
+POST {{baseUrl}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "recipientId": "{{recipientId}}"
+}
+
+### Marcar como aguardando
+PATCH {{baseUrl}}/orders/{{orderId}}/waiting
+Authorization: Bearer {{token}}
+
+### Login entregador
+POST {{baseUrl}}/sessions
+Content-Type: application/json
+
+{
+  "cpf": "11111111111",
+  "password": "123456"
+}
+
+### Encomendas próximas
+GET {{baseUrl}}/orders/nearby?latitude=-23.5505&longitude=-46.6333&distanceInKm=5
+Authorization: Bearer {{token}}
+
+### Retirar encomenda
+PATCH {{baseUrl}}/orders/{{orderId}}/pickup
+Authorization: Bearer {{token}}
+
+### Entregar encomenda (com foto)
+PATCH {{baseUrl}}/orders/{{orderId}}/deliver
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="photo"; filename="proof.jpg"
+Content-Type: image/jpeg
+
+< ./proof.jpg
+--boundary--
+
+### Alterar senha (admin)
+PATCH {{baseUrl}}/users/{{userId}}/password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "password": "654321"
+}

@@ -1,0 +1,15 @@
+services:
+  postgres:
+    container_name: fast-feet-pg
+    image: bitnami/postgresql:latest
+    ports:
+      - 5435:5432
+    environment:
+      POSTGRESQL_USERNAME: docker
+      POSTGRESQL_PASSWORD: docker
+      POSTGRESQL_DATABASE: fastfeet
+    volumes:
+      - fast-feet-pg-data:/bitnami/postgresql
+
+volumes:
+  fast-feet-pg-data:

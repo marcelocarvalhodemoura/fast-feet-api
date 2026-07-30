@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  DELIVERYMAN
+}
+
+enum OrderStatus {
+  PENDING
+  WAITING
+  PICKED_UP
+  DELIVERED
+  RETURNED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  cpf       String   @unique
+  password  String
+  role      Role     @default(DELIVERYMAN)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  orders Order[]
+
+  @@map("users")
+}
+
+model Recipient {
+  id           String   @id @default(uuid())
+  name         String
+  street       String
+  number       String
+  neighborhood String
+  city         String
+  state        String
+  zipCode      String   @map("zip_code")
+  latitude     Float
+  longitude    Float
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  orders        Order[]
+  notifications Notification[]
+
+  @@map("recipients")
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  recipientId   String      @map("recipient_id")
+  deliverymanId String?     @map("deliveryman_id")
+  status        OrderStatus @default(PENDING)
+  photoUrl      String?     @map("photo_url")
+  waitingAt     DateTime?   @map("waiting_at")
+  pickedUpAt    DateTime?   @map("picked_up_at")
+  deliveredAt   DateTime?   @map("delivered_at")
+  returnedAt    DateTime?   @map("returned_at")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  recipient   Recipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  deliveryman User?     @relation(fields: [deliverymanId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([deliverymanId])
+  @@map("orders")
+}
+
+model Notification {
+  id          String    @id @default(uuid())
+  recipientId String    @map("recipient_id")
+  title       String
+  content     String
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  recipient Recipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
