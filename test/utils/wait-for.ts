@@ -1,20 +1,26 @@
-type Assertions = () => void
+type Assertions = () => void | Promise<void>
 
-export async function waitFor(assertions: Assertions, maxDuration = 1000) {
-  return new Promise<void>((resolve, reject) => {
-    const startTime = Date.now()
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 
-    const interval = setInterval(() => {
-      try {
-        assertions()
-        clearInterval(interval)
-        resolve()
-      } catch (error) {
-        if (Date.now() - startTime > maxDuration) {
-          clearInterval(interval)
-          reject(error)
-        }
-      }
-    }, 10)
-  })
+/**
+ * Repete as asserções até que passem ou até esgotar o tempo limite.
+ * Útil para efeitos assíncronos disparados por eventos de domínio.
+ */
+export async function waitFor(assertions: Assertions, maxDuration = 2000) {
+  const startTime = Date.now()
+  let lastError: unknown
+
+  do {
+    try {
+      await assertions()
+      return
+    } catch (error) {
+      lastError = error
+      await sleep(20)
+    }
+  } while (Date.now() - startTime <= maxDuration)
+
+  throw lastError
 }

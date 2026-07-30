@@ -1,52 +1,100 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { UniqueEntityID } from '@/core/entities/unique-entity-id'
 import { NotAllowedError } from '@/core/errors/errors/not-allowed-error'
+import { makeOrder } from 'test/factories/make-order'
+import { InMemoryOrdersRepository } from 'test/repositories/in-memory-orders-repository'
+import { InMemoryRecipientsRepository } from 'test/repositories/in-memory-recipients-repository'
 import { FetchDeliverymanOrdersUseCase } from './fetch-deliveryman-orders'
-import { USER_ROLE } from '../../enterprise/entities/user'
-import { InMemoryOrdersRepository } from '../../../../../test/repositories/in-memory-orders-repository'
-import { makeOrder } from '../../../../../test/factories/make-order'
 
-describe('Fetch Deliveryman Orders Use Case', () => {
-  let ordersRepository: InMemoryOrdersRepository
-  let sut: FetchDeliverymanOrdersUseCase
+let recipientsRepository: InMemoryRecipientsRepository
+let ordersRepository: InMemoryOrdersRepository
+let sut: FetchDeliverymanOrdersUseCase
 
+const deliverymanId = new UniqueEntityID()
+const otherDeliverymanId = new UniqueEntityID()
+
+describe('Fetch deliveryman orders', () => {
   beforeEach(() => {
-    ordersRepository = new InMemoryOrdersRepository()
+    recipientsRepository = new InMemoryRecipientsRepository()
+    ordersRepository = new InMemoryOrdersRepository(recipientsRepository)
     sut = new FetchDeliverymanOrdersUseCase(ordersRepository)
   })
 
-  it('should list only orders of the deliveryman', async () => {
-    const deliverymanId = new UniqueEntityID('dm-1')
-
+  it('should be able to list only its own deliveries', async () => {
     await ordersRepository.create(
-      makeOrder({ deliverymanId }),
+      makeOrder({ deliverymanId, status: 'PICKED_UP' }),
     )
     await ordersRepository.create(
-      makeOrder({ deliverymanId: new UniqueEntityID('dm-2') }),
+      makeOrder({ deliverymanId, status: 'DELIVERED' }),
+    )
+    await ordersRepository.create(
+      makeOrder({ deliverymanId: otherDeliverymanId, status: 'PICKED_UP' }),
     )
 
     const result = await sut.execute({
-      deliverymanId: 'dm-1',
-      requesterId: 'dm-1',
-      requesterRole: USER_ROLE.DELIVERYMAN,
+      deliverymanId: deliverymanId.toString(),
+      requesterId: deliverymanId.toString(),
+      requesterRole: 'DELIVERYMAN',
       page: 1,
     })
 
     expect(result.isRight()).toBe(true)
+
     if (result.isRight()) {
-      expect(result.value.orders).toHaveLength(1)
+      expect(result.value.orders).toHaveLength(2)
     }
   })
 
-  it('should not allow a deliveryman to list another deliveryman orders', async () => {
+  it('should be able to filter its own deliveries by status', async () => {
+    await ordersRepository.create(
+      makeOrder({ deliverymanId, status: 'PICKED_UP' }),
+    )
+    await ordersRepository.create(
+      makeOrder({ deliverymanId, status: 'DELIVERED' }),
+    )
+
     const result = await sut.execute({
-      deliverymanId: 'dm-1',
-      requesterId: 'dm-2',
-      requesterRole: USER_ROLE.DELIVERYMAN,
+      deliverymanId: deliverymanId.toString(),
+      requesterId: deliverymanId.toString(),
+      requesterRole: 'DELIVERYMAN',
+      page: 1,
+      status: 'DELIVERED',
+    })
+
+    if (result.isRight()) {
+      expect(result.value.orders).toHaveLength(1)
+      expect(result.value.orders[0].status).toBe('DELIVERED')
+    }
+  })
+
+  it('should not allow a deliveryman to list the deliveries of another deliveryman', async () => {
+    const result = await sut.execute({
+      deliverymanId: otherDeliverymanId.toString(),
+      requesterId: deliverymanId.toString(),
+      requesterRole: 'DELIVERYMAN',
       page: 1,
     })
 
     expect(result.isLeft()).toBe(true)
     expect(result.value).toBeInstanceOf(NotAllowedError)
+  })
+
+  it('should allow an admin to list the deliveries of any deliveryman', async () => {
+    await ordersRepository.create(
+      makeOrder({ deliverymanId: otherDeliverymanId, status: 'PICKED_UP' }),
+    )
+
+    const result = await sut.execute({
+      deliverymanId: otherDeliverymanId.toString(),
+      requesterId: 'admin-id',
+      requesterRole: 'ADMIN',
+      page: 1,
+    })
+
+    expect(result.isRight()).toBe(true)
+
+    if (result.isRight()) {
+      expect(result.value.orders).toHaveLength(1)
+    }
   })
 })

@@ -1,49 +1,45 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { UniqueEntityID } from '@/core/entities/unique-entity-id'
 import { NotAllowedError } from '@/core/errors/errors/not-allowed-error'
+import { makeOrder } from 'test/factories/make-order'
+import { InMemoryOrdersRepository } from 'test/repositories/in-memory-orders-repository'
+import { InMemoryRecipientsRepository } from 'test/repositories/in-memory-recipients-repository'
 import { DeliverOrderUseCase } from './deliver-order'
+import { OrderNotAvailableError } from './errors/order-not-available-error'
 import { PhotoRequiredError } from './errors/photo-required-error'
-import { ORDER_STATUS } from '../../enterprise/entities/value-objects/order-status'
-import { InMemoryOrdersRepository } from '../../../../../test/repositories/in-memory-orders-repository'
-import { makeOrder } from '../../../../../test/factories/make-order'
 
-describe('Deliver Order Use Case', () => {
-  let ordersRepository: InMemoryOrdersRepository
-  let sut: DeliverOrderUseCase
+let recipientsRepository: InMemoryRecipientsRepository
+let ordersRepository: InMemoryOrdersRepository
+let sut: DeliverOrderUseCase
 
+const deliverymanId = new UniqueEntityID()
+
+describe('Deliver order', () => {
   beforeEach(() => {
-    ordersRepository = new InMemoryOrdersRepository()
+    recipientsRepository = new InMemoryRecipientsRepository()
+    ordersRepository = new InMemoryOrdersRepository(recipientsRepository)
     sut = new DeliverOrderUseCase(ordersRepository)
   })
 
-  it('should deliver an order with photo when deliveryman owns the pickup', async () => {
-    const deliverymanId = new UniqueEntityID()
-    const order = makeOrder({
-      status: ORDER_STATUS.PICKED_UP,
-      deliverymanId,
-      pickedUpAt: new Date(),
-    })
+  it('should be able to deliver an order with a photo', async () => {
+    const order = makeOrder({ status: 'PICKED_UP', deliverymanId })
 
     await ordersRepository.create(order)
 
     const result = await sut.execute({
       orderId: order.id.toString(),
       deliverymanId: deliverymanId.toString(),
-      photoUrl: '/uploads/proof.jpg',
+      photoUrl: '/uploads/photo.png',
     })
 
     expect(result.isRight()).toBe(true)
-    expect(ordersRepository.items[0].status).toBe(ORDER_STATUS.DELIVERED)
-    expect(ordersRepository.items[0].photoUrl).toBe('/uploads/proof.jpg')
+    expect(ordersRepository.items[0].status).toBe('DELIVERED')
+    expect(ordersRepository.items[0].photoUrl).toBe('/uploads/photo.png')
+    expect(ordersRepository.items[0].deliveredAt).toBeInstanceOf(Date)
   })
 
-  it('should not deliver without photo', async () => {
-    const deliverymanId = new UniqueEntityID()
-    const order = makeOrder({
-      status: ORDER_STATUS.PICKED_UP,
-      deliverymanId,
-      pickedUpAt: new Date(),
-    })
+  it('should not be able to deliver an order without a photo', async () => {
+    const order = makeOrder({ status: 'PICKED_UP', deliverymanId })
 
     await ordersRepository.create(order)
 
@@ -55,24 +51,36 @@ describe('Deliver Order Use Case', () => {
 
     expect(result.isLeft()).toBe(true)
     expect(result.value).toBeInstanceOf(PhotoRequiredError)
+    expect(ordersRepository.items[0].status).toBe('PICKED_UP')
   })
 
-  it('should not allow another deliveryman to mark as delivered', async () => {
-    const order = makeOrder({
-      status: ORDER_STATUS.PICKED_UP,
-      deliverymanId: new UniqueEntityID('owner-id'),
-      pickedUpAt: new Date(),
-    })
+  it('should not be able to deliver an order picked up by another deliveryman', async () => {
+    const order = makeOrder({ status: 'PICKED_UP', deliverymanId })
 
     await ordersRepository.create(order)
 
     const result = await sut.execute({
       orderId: order.id.toString(),
-      deliverymanId: 'another-id',
-      photoUrl: '/uploads/proof.jpg',
+      deliverymanId: 'another-deliveryman',
+      photoUrl: '/uploads/photo.png',
     })
 
     expect(result.isLeft()).toBe(true)
     expect(result.value).toBeInstanceOf(NotAllowedError)
+  })
+
+  it('should not be able to deliver an order that was not picked up', async () => {
+    const order = makeOrder({ status: 'WAITING' })
+
+    await ordersRepository.create(order)
+
+    const result = await sut.execute({
+      orderId: order.id.toString(),
+      deliverymanId: deliverymanId.toString(),
+      photoUrl: '/uploads/photo.png',
+    })
+
+    expect(result.isLeft()).toBe(true)
+    expect(result.value).toBeInstanceOf(OrderNotAvailableError)
   })
 })
